@@ -717,7 +717,7 @@ def ingest_file(
     rescan: bool,
     discogs_secret: DiscogsSecret,
     cover_attempted: set[int],
-    discogs_albums_data: dict[int, dict[str, Any]],
+    discogs_albums_data: dict[tuple[int, str], dict[str, Any]],
     genres_name_id_map: dict[str, int],
     genres_reset: set[int],
 ) -> str:
@@ -749,7 +749,10 @@ def ingest_file(
 
     album_artist_id = get_or_create_artist(conn, albumartist_name)
 
-    if album_artist_id not in discogs_albums_data:
+    # Per album, as albums are told apart in the database: by artist and
+    # normalized name, so that name variants share one lookup.
+    album_key = (album_artist_id, normalize_name(album_name))
+    if album_key not in discogs_albums_data:
         album_discogs_data = empty_album_discogs_data()
         if discogs_secret.is_set:
             try:
@@ -765,9 +768,9 @@ def ingest_file(
                 # Once for the whole scan, rather than an error for each file.
                 LOGGER.warning(f"{e}. The scan goes on without Discogs.")
                 discogs_secret.forget()
-        discogs_albums_data[album_artist_id] = album_discogs_data
+        discogs_albums_data[album_key] = album_discogs_data
     else:
-        album_discogs_data = discogs_albums_data[album_artist_id]
+        album_discogs_data = discogs_albums_data[album_key]
 
     is_compilation = bool(
         meta["albumartist"]
@@ -1188,7 +1191,7 @@ def ingest(
 
         cover_attempted: set[int] = set()
         genres_reset: set[int] = set()
-        discogs_albums_data: dict[int, dict[str, Any]] = {}
+        discogs_albums_data: dict[tuple[int, str], dict[str, Any]] = {}
         files_to_commit = 0
 
         genres_name_id_map = {
