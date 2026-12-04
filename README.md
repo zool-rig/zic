@@ -25,7 +25,7 @@
 - **Metadata editing** : fix song and album info from the app, optionally written back to your files' tags
 - **Smooth crossfades** : songs blend into each other, outro into intro, skipping silences, while albums keep their own flow (see [Crossfade](#crossfade))
 - Play local MP3/M4A music files, browse your albums, artists and genres
-- Automatic metadata enrichment and covers with the Discogs API
+- Optional metadata enrichment and covers with the Discogs API (see [Discogs credentials](#discogs-credentials-optional))
 - Library scans with live progress, in the terminal and in the app, that follow moved files and drop deleted ones
 - Likes and plays history
 
@@ -66,6 +66,48 @@ pip install zic-player
 The package is named `zic-player` on PyPI; the app itself is launched with `zic`.
 
 ## Getting started
+
+### Discogs credentials (optional)
+
+Without Discogs, ZIC uses your files' tags and embedded covers only. With it, a scan also fills in, from Discogs, the genres of your albums, their year when the tags don't have it, and the covers missing from your files. Genres matter: they drive the [smart playlists](#smart-playlists) and the [mood](#mood).
+
+To use it:
+
+1. Sign in on [Discogs](https://www.discogs.com/), open **Settings > Developers** ([discogs.com/settings/developers](https://www.discogs.com/settings/developers)) and create an application.
+2. Its page shows a **Consumer Key** and a **Consumer Secret**. Set them in these environment variables (or pass them to `zic ingest` with `-k` and `-t`):
+
+   | Variable | Value |
+   | - | - |
+   | `ZIC_INGESTOR_DISCOGS_KEY` | the Consumer Key |
+   | `ZIC_INGESTOR_DISCOGS_TOKEN` | the Consumer Secret |
+
+   Linux/macOS, e.g. in `~/.profile` (read when you log in) :
+
+   ```bash
+   export ZIC_INGESTOR_DISCOGS_KEY="your Consumer Key"
+   export ZIC_INGESTOR_DISCOGS_TOKEN="your Consumer Secret"
+   ```
+
+   Windows (PowerShell), saved for the apps started afterwards :
+
+   ```powershell
+   setx ZIC_INGESTOR_DISCOGS_KEY "your Consumer Key"
+   setx ZIC_INGESTOR_DISCOGS_TOKEN "your Consumer Secret"
+   ```
+
+>[!IMPORTANT]
+>The scans started from the app (**Database > Check for new songs** and **Full rescan**) see the variables of the environment the app was **launched** from. An app started from a desktop shortcut doesn't see variables exported in a terminal: set them where your session reads them (`~/.profile`, `setx`), or in the script your shortcut runs, then restart ZIC. For instance:
+>
+>```bash
+>#!/usr/bin/env bash
+>export ZIC_INGESTOR_DISCOGS_KEY="your Consumer Key"
+>export ZIC_INGESTOR_DISCOGS_TOKEN="your Consumer Secret"
+>exec zic "$@"
+>```
+
+A scan without credentials says so once, then goes on. If Discogs refuses them (e.g. the key and the secret are swapped), the scan warns once and goes on without Discogs.
+
+Added your credentials after importing your library? Run a **Full rescan** to give the albums already imported their Discogs genres and missing covers.
 
 ### Import your library
 
@@ -234,7 +276,12 @@ When closed, ZIC saves your preferences (volume, sorting, hotkeys, whether edits
 
 ### Ingestor environment variables
 
-While running the ingestor, you can specify your Discogs API credentials with the following environment variables : `ZIC_INGESTOR_DISCOGS_KEY` and `ZIC_INGESTOR_DISCOGS_TOKEN`
+| Variable | Value |
+| - | - |
+| `ZIC_INGESTOR_DISCOGS_KEY` | Consumer Key of your Discogs application (optional) |
+| `ZIC_INGESTOR_DISCOGS_TOKEN` | Consumer Secret of your Discogs application (optional) |
+
+See [Discogs credentials](#discogs-credentials-optional) to get them and set them so that the app sees them.
 
 ### Hotkeys
 
@@ -288,8 +335,12 @@ Options:
                             '$FOLDER/.db'
   --rescan                  Force re-parsing of every file, even unchanged
                             ones
-  -k, --discogs-key TEXT    A Discogs Auth key
-  -t, --discogs-token TEXT  A Discogs Auth token
+  -k, --discogs-key TEXT    Consumer Key of your Discogs application
+                            (optional, also read from
+                            ZIC_INGESTOR_DISCOGS_KEY)
+  -t, --discogs-token TEXT  Consumer Secret of your Discogs application
+                            (optional, also read from
+                            ZIC_INGESTOR_DISCOGS_TOKEN)
   --help                    Show this message and exit.
 ```
 

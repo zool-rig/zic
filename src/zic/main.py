@@ -74,12 +74,14 @@ def cli(ctx: click.Context, version: bool) -> None:
 @click.option(
     "-k",
     "--discogs-key",
-    help="A Discogs Auth key, https://www.discogs.com/developers/#page:authentication,header:authentication-discogs-auth-flow",
+    help="Consumer Key of your Discogs application (optional, also read from"
+    " ZIC_INGESTOR_DISCOGS_KEY)",
 )
 @click.option(
     "-t",
     "--discogs-token",
-    help="A Discogs Auth token, https://www.discogs.com/developers/#page:authentication,header:authentication-discogs-auth-flow",
+    help="Consumer Secret of your Discogs application (optional, also read from"
+    " ZIC_INGESTOR_DISCOGS_TOKEN)",
 )
 @click.option(
     "--json-progress",
