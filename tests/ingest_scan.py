@@ -559,3 +559,28 @@ def test_refused_credentials_stop_discogs_but_not_the_scan(lib, db_path, monkeyp
         ("One More Time",),
         ("Sexy Boy",),
     ]
+
+
+def test_each_album_of_an_artist_gets_its_own_discogs_data(lib, db_path, monkeypatch):
+    monkeypatch.setenv("ZIC_INGESTOR_DISCOGS_KEY", "key")
+    monkeypatch.setenv("ZIC_INGESTOR_DISCOGS_TOKEN", "secret")
+    genres = {"Moon Safari": {"Trip Hop"}, "Talkie Walkie": {"Synth-pop"}}
+    calls = []
+
+    def lookup(album_name, artist_name, key, token):
+        calls.append(album_name)
+        return {"cover_url": None, "genres": genres[album_name], "year": None}
+
+    monkeypatch.setattr(ingest_module, "get_album_discogs_data", lookup)
+    make_song(lib, "air/ms/01.mp3", "Air", "Moon Safari", "Sexy Boy", 1)
+    make_song(lib, "air/ms/02.mp3", "Air", "Moon Safari", "Talisman", 2)
+    make_song(lib, "air/tw/01.mp3", "Air", "Talkie Walkie", "Venus", 3)
+
+    run_ingest(lib, db_path)
+
+    # One lookup per album, not per file nor per artist.
+    assert sorted(calls) == ["Moon Safari", "Talkie Walkie"]
+    assert sorted(album_genres(db_path)) == [
+        ("Moon Safari", "Trip Hop"),
+        ("Talkie Walkie", "Synth-pop"),
+    ]
