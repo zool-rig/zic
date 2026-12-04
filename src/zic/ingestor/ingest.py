@@ -750,13 +750,21 @@ def ingest_file(
     album_artist_id = get_or_create_artist(conn, albumartist_name)
 
     if album_artist_id not in discogs_albums_data:
-        try:
-            album_discogs_data = get_album_discogs_data(
-                album_name, albumartist_name, discogs_secret.key, discogs_secret.token
-            )
-        except requests.ConnectionError:
-            LOGGER.warning("Can't connect to Discogs API.")
-            album_discogs_data = empty_album_discogs_data()
+        album_discogs_data = empty_album_discogs_data()
+        if discogs_secret.is_set:
+            try:
+                album_discogs_data = get_album_discogs_data(
+                    album_name,
+                    albumartist_name,
+                    discogs_secret.key,
+                    discogs_secret.token,
+                )
+            except requests.ConnectionError:
+                LOGGER.warning("Can't connect to Discogs API.")
+            except InvalidDiscogsSecrets as e:
+                # Once for the whole scan, rather than an error for each file.
+                LOGGER.warning(f"{e}. The scan goes on without Discogs.")
+                discogs_secret.forget()
         discogs_albums_data[album_artist_id] = album_discogs_data
     else:
         album_discogs_data = discogs_albums_data[album_artist_id]
@@ -1213,6 +1221,11 @@ def ingest(
             else IngestProgress(root, db_path, rescan, len(paths), LOGGER)
         )
         with progress:
+            if not discogs_secret.is_set:
+                LOGGER.info(
+                    "No Discogs credentials: albums get their year, genres and"
+                    " cover from the files' tags only."
+                )
             for path in paths:
                 progress.start_file(path)
                 files_to_commit += 1
