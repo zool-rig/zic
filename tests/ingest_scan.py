@@ -487,3 +487,75 @@ def test_ingest_keeps_cues_of_moved_songs_only(lib, db_path, monkeypatch):
     assert query(
         db_path, "SELECT cue_in, cue_out FROM songs WHERE title = 'Other'"
     ) == [(1.0, 2.0)]
+
+
+# --- Discogs, optional ------------------------------------------------------
+
+
+def album_genres(db_path):
+    return query(
+        db_path,
+        "SELECT al.name, g.name FROM album_genres ag "
+        "JOIN albums al ON al.id = ag.album_id JOIN genres g ON g.id = ag.genre_id",
+    )
+
+
+@pytest.fixture
+def discogs_calls(monkeypatch):
+    """The albums looked up on Discogs, which answers with a genre."""
+    calls = []
+
+    def lookup(album_name, artist_name, key, token):
+        calls.append(album_name)
+        return {"cover_url": None, "genres": {"Trip Hop"}, "year": None}
+
+    monkeypatch.setattr(ingest_module, "get_album_discogs_data", lookup)
+    return calls
+
+
+def test_without_credentials_the_scan_does_without_discogs(
+    lib, db_path, monkeypatch, discogs_calls
+):
+    monkeypatch.delenv("ZIC_INGESTOR_DISCOGS_KEY", raising=False)
+    monkeypatch.setenv("ZIC_INGESTOR_DISCOGS_TOKEN", "  ")
+    make_song(lib, "air/01.mp3", "Air", "Moon Safari", "Sexy Boy", 1)
+
+    run_ingest(lib, db_path)
+
+    assert discogs_calls == []
+    assert query(db_path, "SELECT title FROM songs") == [("Sexy Boy",)]
+
+
+def test_with_credentials_albums_get_discogs_data(
+    lib, db_path, monkeypatch, discogs_calls
+):
+    monkeypatch.setenv("ZIC_INGESTOR_DISCOGS_KEY", "key")
+    monkeypatch.setenv("ZIC_INGESTOR_DISCOGS_TOKEN", "secret")
+    make_song(lib, "air/01.mp3", "Air", "Moon Safari", "Sexy Boy", 1)
+
+    run_ingest(lib, db_path)
+
+    assert discogs_calls == ["Moon Safari"]
+    assert album_genres(db_path) == [("Moon Safari", "Trip Hop")]
+
+
+def test_refused_credentials_stop_discogs_but_not_the_scan(lib, db_path, monkeypatch):
+    monkeypatch.setenv("ZIC_INGESTOR_DISCOGS_KEY", "key")
+    monkeypatch.setenv("ZIC_INGESTOR_DISCOGS_TOKEN", "wrong")
+    calls = []
+
+    def refuse(*args):
+        calls.append(args[0])
+        raise ingest_module.InvalidDiscogsSecrets()
+
+    monkeypatch.setattr(ingest_module, "get_album_discogs_data", refuse)
+    make_song(lib, "air/01.mp3", "Air", "Moon Safari", "Sexy Boy", 1)
+    make_song(lib, "daft/01.mp3", "Daft Punk", "Discovery", "One More Time", 2)
+
+    run_ingest(lib, db_path)
+
+    assert len(calls) == 1
+    assert sorted(query(db_path, "SELECT title FROM songs")) == [
+        ("One More Time",),
+        ("Sexy Boy",),
+    ]
